@@ -1,0 +1,394 @@
+# Account API Documentation
+
+## 1. 개요
+
+- 서비스명: `account-api`
+- 기본 URL: `http://localhost:8081`
+- Content-Type: `application/json`
+- 인증 방식: 현재 API 서버 코드상 별도 인증 헤더 없음
+- 주요 기능:
+  - 회원 생성
+  - 회원 단건 조회
+  - 로그인 아이디 기반 회원 조회
+  - 회원 상태 변경
+  - 내부 로그인 검증
+
+## 2. 공통 응답
+
+### 2.1 성공 응답 타입
+
+#### UserResponse
+
+| 필드 | 타입 | 설명 |
+| --- | --- | --- |
+| `userId` | number | 사용자 ID |
+| `loginId` | string | 로그인 아이디 |
+| `email` | string | 이메일 |
+| `status` | string | 사용자 상태 |
+| `createdAt` | string | 생성 일시, `LocalDateTime` JSON 직렬화 값 |
+
+예시:
+
+```json
+{
+  "userId": 1,
+  "loginId": "user1",
+  "email": "user1@test.com",
+  "status": "ACTIVE",
+  "createdAt": "2026-05-20T10:30:00"
+}
+```
+
+#### LoginResponse
+
+| 필드 | 타입 | 설명 |
+| --- | --- | --- |
+| `userId` | number | 사용자 ID |
+| `loginId` | string | 로그인 아이디 |
+| `email` | string | 이메일 |
+| `status` | string | 사용자 상태 |
+
+예시:
+
+```json
+{
+  "userId": 1,
+  "loginId": "user1",
+  "email": "user1@test.com",
+  "status": "ACTIVE"
+}
+```
+
+### 2.2 오류 응답 타입
+
+모든 처리된 오류는 아래 형식으로 응답한다.
+
+| 필드 | 타입 | 설명 |
+| --- | --- | --- |
+| `status` | number | HTTP 상태 코드 |
+| `code` | string | 애플리케이션 오류 코드 |
+| `message` | string | 오류 메시지 |
+
+예시:
+
+```json
+{
+  "status": 404,
+  "code": "USER_NOT_FOUND",
+  "message": "사용자를 찾을 수 없습니다."
+}
+```
+
+### 2.3 사용자 상태 값
+
+| 값 | 설명 |
+| --- | --- |
+| `ACTIVE` | 가입 |
+| `WITHDRAWN` | 탈퇴 |
+| `DORMANT` | 휴면 |
+
+요청에서는 대소문자 구분 없이 파싱된다. 예를 들어 `active`, `ACTIVE` 모두 `ACTIVE`로 처리된다.
+
+## 3. API 목록
+
+| Method | Path | 설명 |
+| --- | --- | --- |
+| `POST` | `/users` | 회원 생성 |
+| `GET` | `/users?loginId={loginId}` | 로그인 아이디로 회원 조회 |
+| `GET` | `/users/{id}` | 사용자 ID로 회원 조회 |
+| `PATCH` | `/users/{id}/status` | 회원 상태 변경 |
+| `POST` | `/internal/users/login` | 내부 로그인 검증 |
+
+## 4. API 상세
+
+## 4.1 회원 생성
+
+`POST /users`
+
+### Request
+
+```http
+POST /users HTTP/1.1
+Host: localhost:8081
+Content-Type: application/json
+```
+
+```json
+{
+  "loginId": "user1",
+  "email": "user1@test.com",
+  "password": "1234"
+}
+```
+
+### Request Body
+
+| 필드 | 타입 | 필수 | 제약 | 설명 |
+| --- | --- | --- | --- | --- |
+| `loginId` | string | Y | 빈 값 불가, 최대 25자, 유니크 | 로그인 아이디 |
+| `email` | string | Y | 빈 값 불가, 이메일 형식, 최대 100자, 유니크 | 이메일 |
+| `password` | string | Y | 빈 값 불가, 최대 255자 | 비밀번호 |
+
+비밀번호는 서버에서 BCrypt로 암호화되어 저장된다.
+
+### Success Response
+
+`201 Created`
+
+```json
+{
+  "userId": 1,
+  "loginId": "user1",
+  "email": "user1@test.com",
+  "status": "ACTIVE",
+  "createdAt": "2026-05-20T10:30:00"
+}
+```
+
+### Error Responses
+
+| HTTP Status | code | message | 발생 조건 |
+| --- | --- | --- | --- |
+| `400 Bad Request` | `INVALID_REQUEST` | `{field}: {validation message}` | 요청 필드 검증 실패 |
+| `400 Bad Request` | `INVALID_REQUEST_BODY` | `요청 JSON 형식이 올바르지 않습니다.` | JSON 파싱 실패 |
+| `409 Conflict` | `DUPLICATE_LOGIN_ID` | `이미 사용 중인 로그인 아이디입니다.` | `loginId` 중복 |
+| `409 Conflict` | `DUPLICATE_EMAIL` | `이미 사용 중인 이메일입니다.` | `email` 중복 |
+| `500 Internal Server Error` | `INTERNAL_SERVER_ERROR` | `서버 내부 오류가 발생했습니다.` | 처리되지 않은 서버 오류 |
+
+## 4.2 로그인 아이디로 회원 조회
+
+`GET /users?loginId={loginId}`
+
+### Request
+
+```http
+GET /users?loginId=user1 HTTP/1.1
+Host: localhost:8081
+```
+
+### Query Parameters
+
+| 이름 | 타입 | 필수 | 설명 |
+| --- | --- | --- | --- |
+| `loginId` | string | Y | 조회할 로그인 아이디 |
+
+### Success Response
+
+`200 OK`
+
+```json
+{
+  "userId": 1,
+  "loginId": "user1",
+  "email": "user1@test.com",
+  "status": "ACTIVE",
+  "createdAt": "2026-05-20T10:30:00"
+}
+```
+
+### Error Responses
+
+| HTTP Status | code | message | 발생 조건 |
+| --- | --- | --- | --- |
+| `404 Not Found` | `USER_NOT_FOUND` | `사용자를 찾을 수 없습니다.` | 해당 `loginId`의 사용자가 없음 |
+| `500 Internal Server Error` | `INTERNAL_SERVER_ERROR` | `서버 내부 오류가 발생했습니다.` | 처리되지 않은 서버 오류 |
+
+## 4.3 사용자 ID로 회원 조회
+
+`GET /users/{id}`
+
+### Request
+
+```http
+GET /users/1 HTTP/1.1
+Host: localhost:8081
+```
+
+### Path Parameters
+
+| 이름 | 타입 | 필수 | 설명 |
+| --- | --- | --- | --- |
+| `id` | number | Y | 사용자 ID |
+
+### Success Response
+
+`200 OK`
+
+```json
+{
+  "userId": 1,
+  "loginId": "user1",
+  "email": "user1@test.com",
+  "status": "ACTIVE",
+  "createdAt": "2026-05-20T10:30:00"
+}
+```
+
+### Error Responses
+
+| HTTP Status | code | message | 발생 조건 |
+| --- | --- | --- | --- |
+| `404 Not Found` | `USER_NOT_FOUND` | `사용자를 찾을 수 없습니다.` | 해당 ID의 사용자가 없음 |
+| `500 Internal Server Error` | `INTERNAL_SERVER_ERROR` | `서버 내부 오류가 발생했습니다.` | 처리되지 않은 서버 오류 |
+
+## 4.4 회원 상태 변경
+
+`PATCH /users/{id}/status`
+
+### Request
+
+```http
+PATCH /users/1/status HTTP/1.1
+Host: localhost:8081
+Content-Type: application/json
+```
+
+```json
+{
+  "status": "WITHDRAWN"
+}
+```
+
+### Path Parameters
+
+| 이름 | 타입 | 필수 | 설명 |
+| --- | --- | --- | --- |
+| `id` | number | Y | 사용자 ID |
+
+### Request Body
+
+| 필드 | 타입 | 필수 | 허용 값 | 설명 |
+| --- | --- | --- | --- | --- |
+| `status` | string | Y | `ACTIVE`, `WITHDRAWN`, `DORMANT` | 변경할 사용자 상태 |
+
+### Success Response
+
+`204 No Content`
+
+응답 본문 없음.
+
+### Error Responses
+
+| HTTP Status | code | message | 발생 조건 |
+| --- | --- | --- | --- |
+| `400 Bad Request` | `INVALID_REQUEST` | `{field}: {validation message}` 또는 `유효하지 않은 사용자 상태입니다: {value}` | `status` 누락, null, 유효하지 않은 상태 값 |
+| `400 Bad Request` | `INVALID_REQUEST_BODY` | `요청 JSON 형식이 올바르지 않습니다.` | JSON 파싱 실패 |
+| `404 Not Found` | `USER_NOT_FOUND` | `사용자를 찾을 수 없습니다.` | 해당 ID의 사용자가 없음 |
+| `500 Internal Server Error` | `INTERNAL_SERVER_ERROR` | `서버 내부 오류가 발생했습니다.` | 처리되지 않은 서버 오류 |
+
+## 4.5 내부 로그인 검증
+
+`POST /internal/users/login`
+
+### Request
+
+```http
+POST /internal/users/login HTTP/1.1
+Host: localhost:8081
+Content-Type: application/json
+```
+
+```json
+{
+  "loginId": "user1",
+  "password": "1234"
+}
+```
+
+### Request Body
+
+| 필드 | 타입 | 필수 | 제약 | 설명 |
+| --- | --- | --- | --- | --- |
+| `loginId` | string | Y | 빈 값 불가, 최대 25자 | 로그인 아이디 |
+| `password` | string | Y | 빈 값 불가, 최대 255자 | 비밀번호 |
+
+로그인은 다음 조건을 모두 만족해야 성공한다.
+
+- `loginId`에 해당하는 사용자가 존재해야 한다.
+- 요청 비밀번호가 저장된 BCrypt 비밀번호와 일치해야 한다.
+- 사용자 상태가 `ACTIVE`여야 한다.
+
+### Success Response
+
+`200 OK`
+
+```json
+{
+  "userId": 1,
+  "loginId": "user1",
+  "email": "user1@test.com",
+  "status": "ACTIVE"
+}
+```
+
+### Error Responses
+
+| HTTP Status | code | message | 발생 조건 |
+| --- | --- | --- | --- |
+| `400 Bad Request` | `INVALID_REQUEST` | `{field}: {validation message}` | 요청 필드 검증 실패 |
+| `400 Bad Request` | `INVALID_REQUEST_BODY` | `요청 JSON 형식이 올바르지 않습니다.` | JSON 파싱 실패 |
+| `401 Unauthorized` | `INVALID_CREDENTIALS` | `아이디 또는 비밀번호를 확인해주세요.` | 사용자 없음, 비밀번호 불일치, 비활성 상태 |
+| `500 Internal Server Error` | `INTERNAL_SERVER_ERROR` | `서버 내부 오류가 발생했습니다.` | 처리되지 않은 서버 오류 |
+
+## 5. 데이터 모델
+
+### user 테이블
+
+| 컬럼 | 타입 | 제약 | 설명 |
+| --- | --- | --- | --- |
+| `user_id` | `BIGINT` | PK, Auto Increment | 사용자 ID |
+| `login_id` | `VARCHAR(25)` | NOT NULL, UNIQUE | 로그인 아이디 |
+| `email` | `VARCHAR(100)` | NOT NULL, UNIQUE | 이메일 |
+| `password` | `VARCHAR(255)` | NOT NULL | BCrypt 암호화 비밀번호 |
+| `status` | `VARCHAR(15)` | NOT NULL, 기본값 `ACTIVE` | 사용자 상태 |
+| `created_at` | `DATETIME` | NOT NULL, 기본값 `CURRENT_TIMESTAMP` | 생성 일시 |
+
+## 6. 예제 요청
+
+### 회원가입
+
+```http
+POST http://localhost:8081/users
+Content-Type: application/json
+
+{
+  "loginId": "user1",
+  "email": "user1@test.com",
+  "password": "1234"
+}
+```
+
+### 회원 조회
+
+```http
+GET http://localhost:8081/users/1
+```
+
+### 로그인 아이디로 회원 조회
+
+```http
+GET http://localhost:8081/users?loginId=user1
+```
+
+### 로그인
+
+```http
+POST http://localhost:8081/internal/users/login
+Content-Type: application/json
+
+{
+  "loginId": "user1",
+  "password": "1234"
+}
+```
+
+### 회원 상태 변경
+
+```http
+PATCH http://localhost:8081/users/1/status
+Content-Type: application/json
+
+{
+  "status": "WITHDRAWN"
+}
+```

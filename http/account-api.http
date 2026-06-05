@@ -1,0 +1,116 @@
+### 회원가입
+POST http://localhost:8081/api/users
+Content-Type: application/json
+
+{
+  "loginId": "user1",
+  "email": "user1@test.com",
+  "password": "1234"
+}
+
+###
+
+### 회원 조회
+GET http://localhost:8081/api/users/1
+
+###
+
+### 'loginId'로 회원 조회
+GET http://localhost:8081/api/users?loginId=user1
+
+###
+
+### 로그인 ID/이메일 사용 가능 여부 확인
+GET http://localhost:8081/api/users/availability?loginId=user1&email=user2@test.com
+
+###
+
+### 로그인 성공 테스트
+POST http://localhost:8081/internal/api/auth/login
+Content-Type: application/json
+
+{
+  "loginId": "user1",
+  "password": "1234"
+}
+
+###
+
+### 로그인 실패 테스트
+POST http://localhost:8081/internal/api/auth/login
+Content-Type: application/json
+
+{
+  "loginId": "user1",
+  "password": "wrong-password"
+}
+
+###
+
+### 회원 상태 변경
+PATCH http://localhost:8081/api/users/1/status
+Content-Type: application/json
+
+{
+  "status": "WITHDRAWN"
+}
+
+###
+
+### 중복된 'loginId' 테스트
+POST http://localhost:8081/api/users
+Content-Type: application/json
+
+{
+  "loginId": "user1",
+  "email": "test@test.com",
+  "password": "1234"
+}
+
+###
+
+### 유효하지 않은 상태 테스트
+PATCH http://localhost:8081/api/users/1/status
+Content-Type: application/json
+
+{
+  "status": "wrong-status"
+}
+
+###
+
+### Validation 실패 테스트
+POST http://localhost:8081/api/users
+Content-Type: application/json
+
+{
+  "loginId": "",
+  "email": "test@test.com",
+  "password": ""
+}
+
+###
+
+### 이메일 변경
+PATCH http://localhost:8081/api/users/1/email
+Content-Type: application/json
+
+{
+  "email": "new-user1@test.com"
+}
+
+###
+
+### 비밀번호 변경
+PATCH http://localhost:8081/api/users/1/password
+Content-Type: application/json
+
+{
+  "currentPassword": "1234",
+  "newPassword": "new-password"
+}
+
+###
+
+### 회원 탈퇴
+DELETE http://localhost:8081/api/users/1
